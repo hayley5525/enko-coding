@@ -11,16 +11,18 @@ const q1 = s => document.querySelector(s), DAY = 864e5, GRACE = 14 * DAY;
 const QS = new URLSearchParams(location.search), LINK = (() => { const k = (QS.get('k') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); if(k.length !== 12) return null;
   return {key:k.replace(/^(.{4})(.{4})(.{4})$/, '$1-$2-$3'), no:Math.max(0, Math.min(300, parseInt(QS.get('n'), 10) || 0)), teacher:QS.get('t') === '1'}; })();
 let auth = ls.get(AK) || mem[AK] || null, sess = {mode:'each', item:null, lock_on_fail:false}, locked = false, timer = null, tState = null, lastPushed = null, busy = false;
+let opens = new Set((auth && auth.opened) || []), tTab = 'class', tSel = null, tWorld = 1, tUpto = false;
 function uid(){ let u = ls.get(UK); if(!u){ u = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); ls.set(UK, u); } return u; }
 
 /* ---------- 서버 호출 (체험용 키는 이 기기 안에서 흉내만 내요) ---------- */
-const mock = {dev:{no:1, locked:false, lock_item:null, cur:null}, s:{mode:'each', item:null, lock_on_fail:false}};
+const mock = {dev:{no:1, locked:false, lock_item:null, cur:null}, s:{mode:'each', item:null, lock_on_fail:false}, opens:{}};
 function mockRpc(fn, a){
   const m = mock, S = () => ({mode:m.s.mode, item:m.s.item, lock_on_fail:m.s.lock_on_fail});
-  if(fn === 'enko_sync'){ m.dev.cur = a.p_item; return {ok:true, locked:m.dev.locked, ...S()}; }
+  if(fn === 'enko_sync'){ m.dev.cur = a.p_item; return {ok:true, locked:m.dev.locked, opened:m.opens[auth.no || 1] || [], ...S()}; }
+  if(fn === 'enko_t_open'){ (a.p_nos || []).forEach(n => { const cur = new Set(m.opens[n] || []); (a.p_add || []).forEach(x => cur.add(x)); (a.p_remove || []).forEach(x => cur.delete(x)); m.opens[n] = [...cur]; }); return {ok:true}; }
   if(fn === 'enko_fail'){ if(m.s.lock_on_fail){ m.dev.locked = true; m.dev.lock_item = a.p_item; return {ok:true, locked:true}; } return {ok:true, locked:false}; }
   if(fn === 'enko_report') return {ok:true};
-  if(fn === 'enko_t_state') return {ok:true, class:auth.class, max:1, devices:[{no:auth.no || 1, locked:m.dev.locked, lock_item:m.dev.lock_item, cur:m.dev.cur, online:true}], ...S()};
+  if(fn === 'enko_t_state') return {ok:true, class:auth.class, max:1, opens:Object.fromEntries(Object.entries(m.opens)), devices:[{no:auth.no || 1, locked:m.dev.locked, lock_item:m.dev.lock_item, cur:m.dev.cur, online:true}], ...S()};
   if(fn === 'enko_t_set'){ m.s = {mode:a.p_mode, item:a.p_item, lock_on_fail:!!a.p_lock}; if(!a.p_lock) m.dev.locked = false; return {ok:true}; }
   if(fn === 'enko_t_unlock'){ m.dev.locked = false; return {ok:true, count:1}; }
   return {ok:true};
@@ -84,7 +86,7 @@ async function tick(){
       if(auth && auth.test) setLocked(mock.dev.locked);
     } else {
       const r = await rpc('enko_sync', {...base(), p_item:item});
-      if(r.ok){ auth.at = Date.now(); ls.set(AK, auth); sess = {mode:r.mode, item:r.item, lock_on_fail:r.lock_on_fail}; setLocked(!!r.locked);
+      if(r.ok){ auth.at = Date.now(); if(Array.isArray(r.opened)) setOpens(r.opened); ls.set(AK, auth); sess = {mode:r.mode, item:r.item, lock_on_fail:r.lock_on_fail}; setLocked(!!r.locked);
         if(sess.mode === 'together' && sess.item && sess.item !== item && !locked) goTo(sess.item);
         await flush(); }
       else if(r.error === 'bad_key') kick('이 인증키는 지금 쓸 수 없어요. (기간이 끝났거나 멈춘 키)');
@@ -92,6 +94,14 @@ async function tick(){
     }
   }catch(e){ if(auth && !auth.test && Date.now() - (auth.at || 0) > GRACE) kick('인터넷에 연결해서 인증키를 다시 확인해 주세요.'); }
   busy = false; schedule();
+}
+function setOpens(arr){
+  const next = [...new Set(arr)].sort(), prev = [...opens].sort(); if(JSON.stringify(next) === JSON.stringify(prev)) return;
+  const added = next.filter(x => !opens.has(x)).length; opens = new Set(next); auth.opened = next;
+  try{
+    if(q1('#stages').classList.contains('show')) openWorld(curWorld); else if(q1('#worlds').classList.contains('show')) renderWorlds();
+    if(added) toast('🔓 선생님이 새 스테이지를 열었어요!');
+  }catch(e){}
 }
 function kick(msg){ auth = null; ls.del(AK); setLocked(false); const f = q1('#tFab'); if(f) f.remove(); const p = q1('#tPanel'); if(p) p.remove(); gate(msg); }
 
@@ -186,20 +196,52 @@ function openPanel(){ const p = document.createElement('div'); p.id = 'tPanel'; 
 function renderPanel(){
   const p = q1('#tPanel'); if(!p) return; const st = tState || {devices:[], max:0}, lk = st.devices.filter(d => d.locked).length, on = st.devices.filter(d => d.online).length;
   p.innerHTML = `<div class="tp-head"><b>👩‍🏫 ${esc(auth.org)} · ${esc(auth.class)}</b><span>기기 ${st.devices.length}/${st.max || '-'}대 · 접속 ${on}대</span><button id="tpX">✕</button></div>
-    <div class="tp-row"><span>수업 방식</span><div class="tp-seg"><button data-m="together" class="${sess.mode === 'together' ? 'on' : ''}">👀 같이 보기</button><button data-m="each" class="${sess.mode !== 'together' ? 'on' : ''}">✋ 각자 풀기</button></div></div>
-    <p class="tp-tip">${sess.mode === 'together' ? '내가 여는 문제가 아이들 기기에도 똑같이 열려요.' : '아이들이 자기 속도로 자유롭게 풀어요.'}</p>
+    <div class="tp-tabs"><button data-tab="class" class="${tTab === 'class' ? 'on' : ''}">🎛 수업${lk ? ` 🔒${lk}` : ''}</button><button data-tab="open" class="${tTab === 'open' ? 'on' : ''}">📂 스테이지 열기</button></div><div id="tpBody"></div>`;
+  q1('#tpX').onclick = () => p.remove();
+  p.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tTab = b.dataset.tab; renderPanel(); });
+  if(tTab === 'open') return renderOpen(st);
+  q1('#tpBody').innerHTML = `<div class="tp-row"><span>수업 방식</span><div class="tp-seg"><button data-m="together" class="${sess.mode === 'together' ? 'on' : ''}">👀 같이 보기</button><button data-m="each" class="${sess.mode !== 'together' ? 'on' : ''}">✋ 각자 풀기</button></div></div>
+    <p class="tp-tip">${sess.mode === 'together' ? '내가 여는 문제가 아이들 기기에도 똑같이 열려요.' : '아이들은 선생님이 열어 준 스테이지 안에서 자기 속도로 풀어요.'}</p>
     <div class="tp-row"><span>틀리면 기기 잠그기</span><div class="tp-seg"><button data-l="1" class="${sess.lock_on_fail ? 'on' : ''}">🔒 켜기</button><button data-l="0" class="${!sess.lock_on_fail ? 'on' : ''}">끄기</button></div></div>
     <p class="tp-tip">${sess.lock_on_fail ? '틀린 기기는 멈춰요. <b>다시 풀기</b>를 눌러 주면 다음 친구가 이어서 풀어요.' : '틀려도 멈추지 않고 계속 풀 수 있어요.'}</p>
     <div class="tp-devs">${st.devices.length ? st.devices.map(d => `<button data-no="${d.no}" class="${d.locked ? 'lock' : ''} ${d.online ? 'on' : 'off'}"><b>${d.no}</b><small>${d.locked ? '🔒 허용' : d.online ? esc(itemName(d.cur)) : '꺼짐'}</small></button>`).join('') : '<p class="tp-tip">아직 등록된 기기가 없어요. 아이들 기기에서 같은 인증키 · 같은 반 이름으로 시작해 주세요.</p>'}</div>
     <div class="tp-foot"><button id="tpAll" ${lk ? '' : 'disabled'}>🙌 모두 다시 풀기 허용${lk ? ` (${lk})` : ''}</button><button id="tpEnd">수업 끝내기</button></div>`;
-  q1('#tpX').onclick = () => p.remove();
   p.querySelectorAll('[data-m]').forEach(b => b.onclick = () => tSet(b.dataset.m, sess.lock_on_fail));
   p.querySelectorAll('[data-l]').forEach(b => b.onclick = () => tSet(sess.mode, b.dataset.l === '1'));
   p.querySelectorAll('[data-no]').forEach(b => b.onclick = async () => { if(!b.classList.contains('lock')) return; try{ await rpc('enko_t_unlock', {...tArgs(), p_no:+b.dataset.no}); }catch(e){} clearTimeout(timer); tick(); });
   q1('#tpAll').onclick = async () => { try{ await rpc('enko_t_unlock', {...tArgs(), p_no:null}); }catch(e){} clearTimeout(timer); tick(); };
-  q1('#tpEnd').onclick = () => { tSet('each', false); toast('수업을 끝냈어요. 기기 잠금이 모두 풀렸어요.'); };
+  q1('#tpEnd').onclick = () => { tSet('each', false); toast('수업을 끝냈어요. 기기 잠금이 모두 풀렸어요. (열어 준 스테이지는 그대로예요)'); };
 }
-
+/* 📂 스테이지 열기 — 기기별로 열어 줘요. 1-1과 배움터는 늘 열려 있어요. */
+function renderOpen(st){
+  const max = Math.max(1, st.max || 1), nos = Array.from({length:max}, (_, i) => i + 1), O = st.opens || {};
+  if(!tSel) tSel = new Set(nos); tSel = new Set([...tSel].filter(n => n <= max)); if(!tSel.size) tSel = new Set(nos);
+  const sel = [...tSel], first = worldStages(1)[0].id, has = (n, id) => (O[n] || O[String(n)] || []).includes(id);
+  const list = tWorld === 'E' ? STAGES.filter(s => s.event) : worldStages(tWorld);
+  const stateOf = id => { if(id === first) return 'fixed'; const k = sel.filter(n => has(n, id)).length; return k === sel.length ? 'all' : k ? 'some' : ''; };
+  const cnt = n => (O[n] || O[String(n)] || []).length;
+  q1('#tpBody').innerHTML = `<p class="tp-tip" style="margin-top:0">열어 줄 <b>기기</b>를 고르고, 스테이지를 누르면 열리고 한 번 더 누르면 닫혀요. <b>1-1</b>과 <b>배움터</b>는 늘 열려 있어요. 열어 준 곳은 다음 수업에도 그대로예요.</p>
+    <div class="op-devs"><button data-all="1" class="${sel.length === max ? 'on' : ''}">모든 기기</button>${nos.map(n => `<button data-dn="${n}" class="${tSel.has(n) && sel.length !== max ? 'on' : ''}">${n}번 <small>(${cnt(n)})</small></button>`).join('')}</div>
+    <div class="op-worlds">${WORLDS.map(w => `<button data-w="${w.no}" class="${tWorld === w.no ? 'on' : ''}">${MAPS[w.map].emoji} ${w.no}</button>`).join('')}<button data-w="E" class="${tWorld === 'E' ? 'on' : ''}">🎉 이벤트</button></div>
+    <div class="op-grid">${list.map(s => { const c = stateOf(s.id); return `<button data-sid="${s.id}" class="${c}" title="${esc(s.title)}"><b>${s.event ? (s.lvName || 'Lv.' + s.lv) : s.boss ? '👑' + s.world : s.id}</b><small>${c === 'fixed' ? '늘 열림' : s.event ? EVENTS[s.event].name : esc(s.title)}</small></button>`; }).join('')}</div>
+    <div class="op-btns"><button id="opUpto" class="${tUpto ? 'go' : ''}">${tUpto ? '✅' : '☐'} 누른 곳까지 한 번에</button><button id="opAllW" class="go">이 줄 모두 열기</button><button id="opNoneW">이 줄 모두 닫기</button></div>`;
+  const P = q1('#tpBody');
+  P.querySelector('[data-all]').onclick = () => { tSel = new Set(nos); renderPanel(); };
+  P.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const n = +b.dataset.dn; if(sel.length === max) tSel = new Set([n]); else { tSel.has(n) ? tSel.delete(n) : tSel.add(n); } if(!tSel.size) tSel = new Set(nos); renderPanel(); });
+  P.querySelectorAll('[data-w]').forEach(b => b.onclick = () => { tWorld = b.dataset.w === 'E' ? 'E' : +b.dataset.w; renderPanel(); });
+  q1('#opUpto').onclick = () => { tUpto = !tUpto; renderPanel(); };
+  const send = async (add, remove) => {
+    const nosSel = [...tSel]; nosSel.forEach(n => { const cur = new Set(O[n] || O[String(n)] || []); add.forEach(x => cur.add(x)); remove.forEach(x => cur.delete(x)); O[n] = [...cur]; }); st.opens = O; renderPanel();
+    try{ const r = await rpc('enko_t_open', {...tArgs(), p_nos:nosSel, p_add:add, p_remove:remove}); if(r && r.ok === false) toast('⚠️ 열지 못했어요: ' + (r.error || '')); }catch(e){ toast('⚠️ 인터넷 연결을 확인해 주세요'); }
+    clearTimeout(timer); tick();
+  };
+  const ids = list.map(s => s.id).filter(id => id !== first);
+  P.querySelectorAll('[data-sid]').forEach(b => b.onclick = () => { const id = b.dataset.sid; if(id === first) return;
+    if(tUpto && tWorld !== 'E'){ const upto = list.slice(0, list.findIndex(s => s.id === id) + 1).map(s => s.id).filter(x => x !== first); send(upto, []); return; }
+    stateOf(id) === 'all' ? send([], [id]) : send([id], []); });
+  q1('#opAllW').onclick = () => send(ids, []);
+  q1('#opNoneW').onclick = () => send([], ids);
+}
 /* ---------- 시작 ---------- */
 function chip(){
   const top = q1('.home-top'); if(!top || !auth) return; let c = q1('#btnKeyInfo');
@@ -208,9 +250,9 @@ function chip(){
       buttons:[{text:'다른 키·반으로 바꾸기', onClick:() => { setTimeout(() => kick(''), 30); }}, {text:'닫기', primary:true}]}); }
   c.textContent = auth.teacher ? `👩‍🏫 ${auth.class}` : `🏫 ${auth.class} · ${auth.no}번`;
 }
-function started(){ chip(); renderFab(); schedule(); tick(); if(window.ENKO_AFTER_KEY) window.ENKO_AFTER_KEY(); }
+function started(){ opens = new Set((auth && auth.opened) || []); chip(); renderFab(); schedule(); tick(); if(window.ENKO_AFTER_KEY) window.ENKO_AFTER_KEY(); }
 document.addEventListener('visibilitychange', () => { if(!document.hidden && auth){ clearTimeout(timer); tick(); } });
-window.ENKO_NET = {fail, report, get auth(){ return auth; }, get locked(){ return locked; }, get sess(){ return sess; }, _tick:tick, _mock:mock};
+window.ENKO_NET = {fail, report, get auth(){ return auth; }, get locked(){ return locked; }, get sess(){ return sess; }, get gated(){ return !!(auth && !auth.teacher); }, isOpen:id => opens.has(id), _tick:tick, _mock:mock};
 const skip = !CFG.requireKey || (CFG.testKey && typeof DEMO !== 'undefined' && DEMO && new URLSearchParams(location.search).get('key') !== 'ask');
 window.ENKO_NEEDS_KEY = !skip && !(auth && (auth.test ? !!CFG.testKey && auth.key === CFG.testKey : Date.now() - (auth.at || 0) < GRACE));
 const sameLink = LINK && auth && !auth.test && auth.key === LINK.key && (LINK.teacher ? auth.teacher : (!LINK.no || auth.no === LINK.no) && !auth.teacher);

@@ -487,3 +487,15 @@ body.dev-pc .act-main:not(.nomap),body.dev-tablet .act-main:not(.nomap){grid-tem
 .tp-foot button:disabled{opacity:.4} #tpEnd{flex:0 0 auto;background:#eef1f8;color:var(--ink)}
 
 .kg-box input[readonly]{background:#eef1f8;color:#556}
+
+.event-grid .lv button.lock{opacity:.45}
+/* v4.2 강사 패널: 스테이지 열기 */
+.tp-tabs{display:flex;gap:4px;margin:-2px 0 8px} .tp-tabs button{flex:1;border:0;border-radius:10px;padding:8px;font:inherit;font-weight:800;background:#eef1f8;color:#556;min-height:0} .tp-tabs button.on{background:var(--navy);color:#fff}
+.op-devs,.op-worlds{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0} .op-devs button,.op-worlds button{border:2px solid #cfd6ea;background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-weight:800;font-size:.85em;min-height:0}
+.op-devs button.on,.op-worlds button.on{background:var(--navy);color:#fff;border-color:var(--navy)}
+.op-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(66px,1fr));gap:6px;margin:8px 0}
+.op-grid button{border:2px solid #cfd6ea;background:#f6f8fd;border-radius:12px;padding:6px 2px;font:inherit;min-height:0;display:flex;flex-direction:column;align-items:center;gap:1px}
+.op-grid button b{font-size:.95em} .op-grid button small{font-size:.66em;color:#667;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.op-grid button.all{background:#d9f5e5;border-color:var(--green)} .op-grid button.some{background:#fff5d6;border-color:#f2b705} .op-grid button.fixed{opacity:.55}
+.op-btns{display:flex;gap:6px;flex-wrap:wrap} .op-btns button{flex:1;border:0;border-radius:10px;padding:9px 6px;font:inherit;font-weight:800;font-size:.85em;background:#eef1f8;color:var(--ink);min-height:0}
+.op-btns button.go{background:var(--green);color:#fff}

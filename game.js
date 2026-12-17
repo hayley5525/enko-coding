@@ -305,9 +305,11 @@ $('#btnStart').onclick = () => { sfx.pick(); show('worlds'); speak('어디로 �
 $('#btnVoice').onclick = () => { view.voice = !view.voice; writeJSON(VIEW_KEY, view); renderHome(); if(view.voice) speak('안녕! 나는 엔코야.'); else try{ speechSynthesis.cancel(); }catch(e){} };
 
 function worldStars(w){ return worldStages(w).reduce((a, s) => a + (save.stars[s.id] || 0), 0); }
-function worldOpen(w){ if(!classSet.order || w === 1) return true; const boss = worldStages(w - 1).find(s => s.boss); return (save.stars[boss.id] || 0) > 0; }
-function stageOpen(s){ if(!classSet.order || s.event) return true; const list = worldStages(s.world), i = list.indexOf(s); return i === 0 ? worldOpen(s.world) : (save.stars[list[i - 1].id] || 0) > 0; }
-function eventVisible(k){ return classSet.eventMode === 'always' || !!classSet.events[k]; }
+/* 인증키 수업: 학생 기기는 선생님이 연 스테이지만 (1-1은 늘 열림, 배움터는 늘 열림) */
+const GATED = () => !!(window.ENKO_NET && ENKO_NET.gated), isOpened = id => !!(window.ENKO_NET && ENKO_NET.isOpen(id));
+function worldOpen(w){ if(GATED()) return w === 1 || worldStages(w).some(s => isOpened(s.id)); if(!classSet.order || w === 1) return true; const boss = worldStages(w - 1).find(s => s.boss); return (save.stars[boss.id] || 0) > 0; }
+function stageOpen(s){ if(GATED()) return s === worldStages(1)[0] || isOpened(s.id); if(!classSet.order || s.event) return true; const list = worldStages(s.world), i = list.indexOf(s); return i === 0 ? worldOpen(s.world) : (save.stars[list[i - 1].id] || 0) > 0; }
+function eventVisible(k){ if(GATED()) return STAGES.some(s => s.event === k && isOpened(s.id)); return classSet.eventMode === 'always' || !!classSet.events[k]; }
 function renderWorlds(){
   $('#worldsWho').textContent = (people.cur ? '👤 ' + people.cur + ' · ' : '') + '⭐ ' + totalStars();
   $('#worldGrid').innerHTML = (typeof LEARN !== 'undefined' ? `<button class="wcard learn-wcard" id="wLearn"><span class="wno" style="background:#141b3d">먼저 배워요</span><div class="wemo">🏫</div><h3>배움터</h3><p>코딩·알고리즘·패턴·좌표</p>
@@ -320,12 +322,12 @@ function renderWorlds(){
       <div class="wstar">⭐ ${st} / ${n * MAXS}${open ? '' : ' · 🔒'}</div></button>`; }).join('');
   $$('.wmini').forEach(cv => { cv.style.width = '100%'; requestAnimationFrame(() => drawMap(cv, cv.dataset.map, {stage:{themeObst:MAPS[cv.dataset.map].themeObst}})); });
   if($('#wLearn')) $('#wLearn').onclick = () => { sfx.pick(); showL('learn'); };
-  $$('.wcard[data-w]').forEach(b => b.onclick = () => { const w = +b.dataset.w; if(!worldOpen(w)){ toast('🔒 앞 월드의 보스를 깨면 열려요'); return; } openWorld(w); });
+  $$('.wcard[data-w]').forEach(b => b.onclick = () => { const w = +b.dataset.w; if(!worldOpen(w)){ toast(GATED() ? '🔒 선생님이 열어 주면 할 수 있어요' : '🔒 앞 월드의 보스를 깨면 열려요'); return; } openWorld(w); });
   const evs = Object.keys(EVENTS).filter(eventVisible);
   $('#eventWrap').innerHTML = evs.length ? `<h3 class="event-title">🎉 이벤트 스테이지</h3><div class="event-grid">${evs.map(k => {
     const list = STAGES.filter(s => s.event === k);
-    return `<div class="ecard" style="border-color:${EVENTS[k].color}"><h4>${EVENTS[k].name}</h4><div class="lv">${list.map(s => `<button data-s="${s.id}">${s.lvName || 'Lv.' + s.lv}<br>${save.stars[s.id] ? '⭐' + save.stars[s.id] : '☆'}</button>`).join('')}</div></div>`; }).join('')}</div>` : '';
-  $$('#eventWrap [data-s]').forEach(b => b.onclick = () => openStage(b.dataset.s));
+    return `<div class="ecard" style="border-color:${EVENTS[k].color}"><h4>${EVENTS[k].name}</h4><div class="lv">${list.map(s => `<button data-s="${s.id}"${stageOpen(s) ? '' : ' class="lock"'}>${stageOpen(s) ? '' : '🔒 '}${s.lvName || 'Lv.' + s.lv}<br>${save.stars[s.id] ? '⭐' + save.stars[s.id] : '☆'}</button>`).join('')}</div></div>`; }).join('')}</div>` : '';
+  $$('#eventWrap [data-s]').forEach(b => b.onclick = () => { if(!stageOpen(findStage(b.dataset.s))){ toast('🔒 선생님이 열어 주면 할 수 있어요'); return; } openStage(b.dataset.s); });
 }
 let curWorld = 1;
 const KIND_TAG = s => s.boss ? ['보스', '#c0392b'] : s.kind === 'quiz' ? ['퀴즈', '#2f80ed'] : s.kind === 'predict' ? ['예측', '#8e44ad'] : s.debug ? ['디버깅', '#d35400'] : s.preload ? ['줄이기', '#c2185b'] : s.kind === 'blank' ? ['빈칸', '#16a085'] : s.random ? ['바뀌는 길', '#5b5fd6'] : ['코딩', '#27ae60'];
@@ -339,7 +341,7 @@ function openWorld(w){
       <span class="kind" style="background:${c}">${t}</span><div class="sno">${s.boss ? '👑 보스' : 'STAGE ' + s.id}${s.challenge ? ' · 🏆 도전' : ''}</div>
       <h4>${esc(s.title)}</h4><p>${esc(plain(s.desc || s.short || ''))}</p><div class="stars">${starStr(n)}</div>
       <div class="solved">${solvedHTML(s)}</div></button>`; }).join('');
-  $$('#stageGrid .scard').forEach(b => b.onclick = () => { const s = findStage(b.dataset.s); if(!stageOpen(s)){ toast('🔒 앞 스테이지를 먼저 깨요'); return; } openStage(s.id); });
+  $$('#stageGrid .scard').forEach(b => b.onclick = () => { const s = findStage(b.dataset.s); if(!stageOpen(s)){ toast(GATED() ? '🔒 선생님이 열어 주면 할 수 있어요' : '🔒 앞 스테이지를 먼저 깨요'); return; } openStage(s.id); });
   show('stages');
 }
 
@@ -366,8 +368,9 @@ function draw(){ if(!stage) return;
     hl: quiz && quiz.hl, hideGoal: stage.kind === 'quiz', noArrow: !!(quiz && quiz.type !== 'dir')}); }
 window.addEventListener('resize', () => { if(stage && $('#game').classList.contains('show')) draw(); });
 
-function openStage(id){
+function openStage(id, force){
   const base = findStage(id); if(!base) return;
+  if(!force && GATED() && !stageOpen(base)){ toast('🔒 선생님이 열어 주면 할 수 있어요'); return; }
   const n = base.kind === 'quiz' ? 1 : 5, N = bankSize(base), done = save.solved[id] || [];
   let order;
   if(base.random || base.kind === 'quiz') order = Array.from({length:n}, (_, i) => i);
