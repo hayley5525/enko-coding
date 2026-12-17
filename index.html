@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>엔코의 코딩 어드벤처</title>
+<meta name="claude:search" content="어린이용 블록 코딩 게임. 나무로봇처럼 전진·왼쪽·오른쪽·함수 블록으로 로봇 엔코를 6×6 맵 위에서 움직여 도착지까지 보내요. 기본·바다·도시·이집트·우주 다섯 개 맵의 월드와 낚시·할로윈·크리스마스 이벤트 스테이지가 있어요. 밤하늘 남색 화면에 알록달록한 맵과 귀여운 로봇 캐릭터.">
+<meta name="description" content="다섯 개의 맵을 여행하는 첫 코딩 모험 — 나무로봇과 함께하는 블록 코딩 게임">
+<meta name="theme-color" content="#141b3d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon-32.png">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="sr" class="sr-only" aria-live="polite"></div>
+
+<!-- 첫 화면 -->
+<section id="home" class="screen show" aria-label="첫 화면">
+  <div class="home-top">
+    <button class="chip-btn" id="btnInstall" hidden>📲 앱 설치</button>
+    <button class="chip-btn" id="btnDevice">🖥️ 화면 모드</button>
+    <button class="chip-btn" id="btnVoice" aria-pressed="true">🔊 엔코 목소리</button>
+  </div>
+  <div class="hero">
+    <img src="assets/enko.png" alt="엔코 로봇" class="hero-enko">
+    <div class="hero-text">
+      <div class="series">ENK EDU · 나무로봇과 함께</div>
+      <h1>엔코의 <span>코딩 어드벤처</span></h1>
+      <p class="sub">다섯 개의 맵을 여행하는 첫 코딩 모험</p>
+      <div class="world-dots" id="homeDots"></div>
+    </div>
+  </div>
+  <div class="who">
+    <label for="whoSel">👤 누가 할까요?</label>
+    <select id="whoSel"></select>
+    <button class="ghost-btn" id="btnAddWho">＋ 이름 추가</button>
+  </div>
+  <div class="rank" id="homeRank"></div>
+  <div class="go-row">
+    <button class="big-go learn-go" id="btnLearn">🏫 배움터</button>
+    <button class="big-go" id="btnStart">출발하기 ▶</button>
+  </div>
+  <p class="go-tip">처음이라면 🏫 배움터에서 <b>코딩·알고리즘·패턴·좌표</b>를 먼저 배워요!</p>
+  <div class="home-links">
+    <button class="ghost-btn" id="btnView">🔍 보기 설정</button>
+    <button class="ghost-btn" id="btnGuide">📘 선생님 안내</button>
+    <button class="ghost-btn" id="btnClass">⚙️ 수업 설정</button>
+    <button class="ghost-btn" id="btnBoard">📋 모두의 기록</button>
+  </div>
+</section>
+
+<!-- 배움터 -->
+<section id="learn" class="screen" aria-label="배움터">
+  <header class="bar">
+    <button class="back" data-go="home">← 처음</button>
+    <h2>🏫 배움터 · 어느 코너부터 할까요?</h2>
+    <span class="who-chip" id="learnWho"></span>
+  </header>
+  <div class="corner-grid" id="cornerGrid"></div>
+  <button class="big-go small-go" id="btnLearnWorlds">다 배웠어요! 월드로 출발 ▶</button>
+</section>
+<section id="corner" class="screen" aria-label="배움터 코너">
+  <header class="bar">
+    <button class="back" id="btnCornerBack">← 배움터</button>
+    <h2 id="cornerTitle"></h2>
+    <span class="who-chip" id="cornerStars"></span>
+  </header>
+  <div class="stage-grid" id="actGrid"></div>
+</section>
+<section id="act" class="screen" aria-label="배움터 활동">
+  <header class="bar">
+    <button class="back" id="btnActBack">← 코너</button>
+    <span class="chip" id="actChip"></span>
+    <h2 id="actTitle"></h2>
+    <button class="chip-btn" id="btnActVoice" aria-pressed="true">🔊 목소리 켜짐</button>
+  </header>
+  <div class="act-main" id="actMain">
+    <div class="map-wrap" id="lmapWrap"><canvas id="lmap" aria-label="맵"></canvas></div>
+    <div class="panel lpanel" id="lpanel"></div>
+  </div>
+</section>
+
+<!-- 월드 선택 -->
+<section id="worlds" class="screen" aria-label="월드 선택">
+  <header class="bar">
+    <button class="back" data-go="home">← 처음</button>
+    <h2>🗺️ 어디로 여행할까요?</h2>
+    <span class="who-chip" id="worldsWho"></span>
+  </header>
+  <div class="world-grid" id="worldGrid"></div>
+  <div id="eventWrap"></div>
+</section>
+
+<!-- 스테이지 선택 -->
+<section id="stages" class="screen" aria-label="스테이지 선택">
+  <header class="bar">
+    <button class="back" data-go="worlds">← 월드</button>
+    <h2 id="stagesTitle"></h2>
+    <span class="who-chip" id="stagesStars"></span>
+  </header>
+  <p class="stages-concept" id="stagesConcept"></p>
+  <div class="stage-grid" id="stageGrid"></div>
+</section>
+
+<!-- 게임 -->
+<section id="game" class="screen" aria-label="게임">
+  <header class="bar game-bar">
+    <button class="back" id="btnBackStages">← 스테이지</button>
+    <span class="chip" id="gChip"></span>
+    <h2 id="gTitle"></h2>
+    <div class="bar-right">
+      <button class="chip-btn" id="btnCubetto" title="실제 나무로봇으로 해 보기">🧩 나무로봇으로 해 보기</button>
+      <button class="chip-btn" id="btnBig" aria-pressed="false">📺 크게 보기</button>
+    </div>
+  </header>
+  <div class="tabs" role="tablist">
+    <button role="tab" class="tab on" data-tab="tMission">🎯 미션</button>
+    <button role="tab" class="tab" data-tab="tPseudo">📝 알고리즘 글</button>
+    <button role="tab" class="tab" data-tab="tHint">💡 힌트·정답</button>
+  </div>
+  <div class="tab-body">
+    <div id="tMission" class="tpane on"></div>
+    <div id="tPseudo" class="tpane"></div>
+    <div id="tHint" class="tpane"></div>
+  </div>
+  <div class="game-main">
+    <div class="left">
+      <div class="map-wrap">
+        <div class="hud" id="hud"></div>
+        <canvas id="map" aria-label="맵"></canvas>
+        <div class="map-note" id="mapNote" hidden></div>
+      </div>
+      <div class="mission-card">
+        <img src="assets/enko_s.png" alt="" class="m-enko">
+        <div class="m-text" id="mShort"></div>
+        <button class="say" id="btnSay" title="엔코가 읽어 줘요">🔊</button>
+      </div>
+    </div>
+    <div class="right" id="rightPanel">
+      <!-- 코드 편집 -->
+      <div class="panel" id="editPanel">
+        <div class="palette" id="palette"></div>
+        <div class="prog-head">
+          <b>📜 내 코드</b>
+          <span class="count" id="blockCount"></span>
+          <span class="tag-app" id="appOnlyTag" hidden>앱 전용 블록 포함</span>
+        </div>
+        <div class="board" id="boardMain"></div>
+        <div class="fnline-wrap" id="fnWrap">
+          <div class="fn-label">🔵 함수 줄</div>
+          <div class="board fnboard" id="boardFn"></div>
+        </div>
+        <div class="controls">
+          <button class="run" id="btnRun">▶ 실행</button>
+          <button class="ctl blue" id="btnStep">👣 한 단계씩</button>
+          <button class="ctl red" id="btnReset">⏹ 처음 자리로</button>
+          <button class="ctl" id="btnUndo">↶ 되돌리기</button>
+          <button class="ctl" id="btnClear">🗑 모두 지우기</button>
+          <button class="ctl purple" id="btnRun3" hidden>🔁 3번 연속</button>
+          <select id="speed" aria-label="빠르기">
+            <option value="1.8">🐢 느리게</option><option value="1" selected>🚗 보통</option><option value="0.55">🚀 빠르게</option><option value="0.25">⚡ 아주 빠르게</option>
+          </select>
+        </div>
+        <div class="predict-box" id="predictBox" hidden></div>
+      </div>
+      <!-- 퀴즈 -->
+      <div class="panel" id="quizPanel" hidden></div>
+    </div>
+  </div>
+</section>
+
+<!-- 모달 / 토스트 / 인쇄 -->
+<div id="modal" class="modal" hidden><div class="mbox" role="dialog" aria-modal="true"><h3 id="mTitle"></h3><div id="mBody"></div><div class="mbtns" id="mBtns"></div></div></div>
+<div id="toast" class="toast"></div>
+<div id="printArea"></div>
+
+<script src="config.js"></script>
+<script src="maps.js"></script>
+<script src="engine.js"></script>
+<script src="stages.js"></script>
+<script src="game.js"></script>
+<script src="teacher.js"></script>
+<script src="learn.js"></script>
+<script src="auth.js"></script>
+<script>if(window.ENKO_BOOT) ENKO_BOOT();</script>
+</body>
+</html>
