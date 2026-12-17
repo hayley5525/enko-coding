@@ -7,6 +7,9 @@
 const CFG = window.ENKO_CFG || {}, AK = 'enkoAdv.auth', UK = 'enkoAdv.uid', QK = 'enkoAdv.queue';
 const ls = { get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return mem[k] || null; } }, set(k, v){ mem[k] = v; try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }, del(k){ delete mem[k]; try{ localStorage.removeItem(k); }catch(e){} } }, mem = {};
 const q1 = s => document.querySelector(s), DAY = 864e5, GRACE = 14 * DAY;
+/* 바로가기 링크: ?k=인증키&n=기기번호 (아이 기기) · ?k=인증키&t=1 (강사 기기) */
+const QS = new URLSearchParams(location.search), LINK = (() => { const k = (QS.get('k') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); if(k.length !== 12) return null;
+  return {key:k.replace(/^(.{4})(.{4})(.{4})$/, '$1-$2-$3'), no:Math.max(0, Math.min(300, parseInt(QS.get('n'), 10) || 0)), teacher:QS.get('t') === '1'}; })();
 let auth = ls.get(AK) || mem[AK] || null, sess = {mode:'each', item:null, lock_on_fail:false}, locked = false, timer = null, tState = null, lastPushed = null, busy = false;
 function uid(){ let u = ls.get(UK); if(!u){ u = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); ls.set(UK, u); } return u; }
 
@@ -106,22 +109,24 @@ function report(kind, item, stars, fails){
 /* ---------- 키 입력 화면 ---------- */
 const ERR = {bad_key:'인증키가 맞지 않아요. 다시 확인해 주세요. (기간이 끝났거나 멈춘 키일 수도 있어요)', bad_pin:'강사 코드가 맞지 않아요.', need_names:'기관 이름과 반 이름을 적어 주세요.', bad_no:'기기 번호를 1부터 숫자로 적어 주세요.',
   dup_no:'이 반에서 이미 쓰고 있는 기기 번호예요. 다른 번호를 적어 주세요.', full:'이 키로 쓸 수 있는 기기 수가 다 찼어요. 선생님께 알려 주세요.', bad_device:'이 기기를 등록할 수 없어요. 새로 고침 후 다시 해 주세요.'};
-function gate(msg){
+function gate(msg, pre){
   let el = q1('#keyGate'); if(el) el.remove(); el = document.createElement('div'); el.id = 'keyGate';
-  const last = ls.get('enkoAdv.last') || {};
+  const last = Object.assign({}, ls.get('enkoAdv.last') || {}, pre || {}), viaLink = !!(pre && pre.link);
   el.innerHTML = `<form class="kg-box" autocomplete="off"><img src="assets/enko.png" alt="" class="kg-enko"><h2>엔코의 코딩 어드벤처</h2><p class="kg-sub">선생님께 받은 <b>인증키</b>를 넣어 주세요</p>
     <label>🔑 인증키<input id="kgKey" placeholder="ENKO-XXXX-XXXX" value="${esc(last.key || '')}" autocapitalize="characters" spellcheck="false" required></label>
     <label>🏫 기관 (학교·유치원) 이름<input id="kgOrg" placeholder="예: 햇살유치원" value="${esc(last.org || '')}" maxlength="60"></label>
     <div class="kg-two"><label>👫 반 이름<input id="kgClass" placeholder="예: 해님반" value="${esc(last.class || '')}" maxlength="40"></label>
     <label>📱 기기 번호<input id="kgNo" type="number" min="1" max="300" inputmode="numeric" placeholder="예: 3" value="${last.no || ''}"></label></div>
     <label class="kg-chk"><input type="checkbox" id="kgT"> 👩‍🏫 강사용 기기예요</label>
-    <label id="kgPinRow" hidden>강사 코드<input id="kgPin" type="password" inputmode="numeric" placeholder="숫자 6자리" autocomplete="off"></label>
+    <label id="kgPinRow" hidden>강사 코드<input id="kgPin" type="password" inputmode="numeric" placeholder="숫자 4자리" autocomplete="off"></label>
     <p class="kg-err" id="kgErr">${msg ? esc(msg) : ''}</p>
     <button class="kg-go" id="kgGo">시작하기 ▶</button>
     <p class="kg-tip">아이 이름은 저장하지 않아요. 기관 · 반 · 기기 번호로만 기록해요.${CFG.testKey ? `<br>체험용 키: <b>${esc(CFG.testKey)}</b> (기록은 저장되지 않아요)` : ''}</p></form>`;
   document.body.appendChild(el);
   const $k = q1('#kgKey'), $t = q1('#kgT'), err = t => { q1('#kgErr').textContent = t || ''; };
   $t.onchange = () => { q1('#kgPinRow').hidden = !$t.checked; q1('#kgNo').closest('label').hidden = $t.checked; };
+  if(pre){ if(pre.fixedOrg){ q1('#kgOrg').readOnly = true; } if(pre.fixedClass){ q1('#kgClass').readOnly = true; } if(viaLink){ $k.readOnly = true; if(pre.no) q1('#kgNo').readOnly = true; }
+    if(pre.teacher){ $t.checked = true; $t.onchange(); q1('.kg-sub').innerHTML = '<b>강사 코드</b>를 넣어 주세요'; } else if(viaLink && pre.no) q1('.kg-sub').innerHTML = `<b>${pre.no}번 기기</b>로 시작해요`; }
   $k.oninput = () => { const v = $k.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12); $k.value = v.replace(/^(.{4})(.{0,4})(.{0,4})$/, (m, a, b, c) => [a, b, c].filter(Boolean).join('-')); };
   el.querySelector('form').onsubmit = async ev => {
     ev.preventDefault(); const key = $k.value.trim().toUpperCase(), org = q1('#kgOrg').value.trim(), cls = q1('#kgClass').value.trim(), no = +q1('#kgNo').value || 0, teacher = $t.checked, pin = q1('#kgPin').value.trim();
@@ -131,15 +136,40 @@ function gate(msg){
       let a;
       if(CFG.testKey && key === CFG.testKey){ a = {key, test:true, org:org || '체험 기관', class:cls || '체험반', no:teacher ? 0 : (no || 1), teacher, pin:'', at:Date.now()}; }
       else {
-        const r = await rpc('enko_activate', {p_key:key, p_uid:uid(), p_org:org, p_class:cls, p_no:no, p_pin:teacher ? (pin || '-') : null});
+        const r = await rpc('enko_activate', {p_key:key, p_uid:uid(), p_org:org, p_class:cls, p_no:no, p_pin:teacher ? (pin || '-') : null, ...(viaLink && !teacher && pre.no ? {p_take:true} : {})});
         if(!r.ok){ go.disabled = false; go.textContent = '시작하기 ▶'; return err(ERR[r.error] || '등록하지 못했어요. 다시 해 주세요.'); }
         a = {key, org:r.org, class:r.class, no:r.no, teacher:!!r.teacher, pin:teacher ? pin : '', at:Date.now()};
       }
-      auth = a; ls.set(AK, a); ls.set('enkoAdv.last', {key, org:a.org, class:a.class, no:a.no}); el.remove(); started();
+      auth = a; ls.set(AK, a); ls.set('enkoAdv.last', {key, org:a.org, class:a.class, no:a.no}); el.remove(); started(); if(viaLink) setTimeout(homeTip, 1200);
       try{ sfx.ok(); toast(a.teacher ? '👩‍🏫 강사 기기로 등록했어요' : `✅ ${esc(a.org)} · ${esc(a.class)} · ${a.no}번 기기`); }catch(e){}
     }catch(e){ go.disabled = false; go.textContent = '시작하기 ▶'; err('인터넷 연결을 확인하고 다시 해 주세요.'); }
   };
-  setTimeout(() => { try{ (last.key ? q1('#kgGo') : $k).focus(); }catch(e){} }, 50);
+  setTimeout(() => { try{ (pre && pre.teacher ? q1('#kgPin') : last.key ? q1('#kgGo') : $k).focus(); }catch(e){} }, 50);
+}
+/* 링크로 들어온 기기: 키를 확인하고, 기관·반이 정해진 키면 아무것도 적지 않고 바로 시작 */
+async function viaLinkStart(){
+  const pre = {link:true, key:LINK.key, no:LINK.no, teacher:LINK.teacher};
+  if(CFG.testKey && LINK.key === CFG.testKey){ gate('', pre); return; }
+  let c; try{ c = await rpc('enko_check', {p_key:LINK.key}); }catch(e){ gate('인터넷 연결을 확인하고 다시 해 주세요.', pre); return; }
+  if(!c.ok){ gate(ERR.bad_key, {link:false, key:LINK.key}); return; }
+  if(c.org){ pre.org = c.org; pre.fixedOrg = true; } if(c.class){ pre.class = c.class; pre.fixedClass = true; }
+  if(!LINK.teacher && LINK.no && c.org && c.class){
+    try{ const r = await rpc('enko_activate', {p_key:LINK.key, p_uid:uid(), p_org:'', p_class:'', p_no:LINK.no, p_pin:null, p_take:true});
+      if(r.ok){ auth = {key:LINK.key, org:r.org, class:r.class, no:r.no, teacher:false, pin:'', at:Date.now()}; ls.set(AK, auth); ls.set('enkoAdv.last', {key:LINK.key, org:r.org, class:r.class, no:r.no}); started();
+        try{ toast(`✅ ${esc(r.org)} · ${esc(r.class)} · <b>${r.no}번 기기</b>`, 4000); }catch(e){} setTimeout(homeTip, 1500); return; }
+      gate(r.error === 'bad_no' ? `이 링크의 기기 번호(${LINK.no}번)는 이 키로 쓸 수 있는 기기 대수를 넘어요.` : ERR[r.error] || '등록하지 못했어요.', pre); return;
+    }catch(e){ gate('인터넷 연결을 확인하고 다시 해 주세요.', pre); return; }
+  }
+  gate('', pre);
+}
+/* 홈 화면에 바로가기 추가 안내 (한 번만) */
+function homeTip(){
+  try{
+    if(ls.get('enkoAdv.homeTip') || matchMedia('(display-mode: standalone)').matches || navigator.standalone) return; ls.set('enkoAdv.homeTip', 1);
+    const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1), can = typeof deferredPrompt !== 'undefined' && deferredPrompt;
+    showModal({title:'📲 홈 화면에 바로가기를 만들어 두세요', html:`<p style="line-height:1.7">다음부터는 <b>아이콘만 눌러서</b> 바로 들어올 수 있어요.</p><ul class="rules">${ios ? '<li>• 아래(또는 위)의 <b>공유 버튼 <span style="font-size:1.2em">⬆️</span></b> 을 눌러요</li><li>• <b>홈 화면에 추가</b>를 눌러요</li>' : can ? '<li>• 아래 <b>홈 화면에 추가</b> 버튼을 눌러요</li>' : '<li>• 브라우저 오른쪽 위 <b>⋮ 메뉴</b>를 눌러요</li><li>• <b>홈 화면에 추가</b> (또는 앱 설치)를 눌러요</li>'}</ul>`,
+      buttons: can ? [{text:'나중에'}, {text:'📲 홈 화면에 추가', primary:true, onClick:() => { try{ q1('#btnInstall').click(); }catch(e){} }}] : [{text:'알겠어요', primary:true}]});
+  }catch(e){}
 }
 
 /* ---------- 강사: 수업 패널 ---------- */
@@ -183,7 +213,10 @@ document.addEventListener('visibilitychange', () => { if(!document.hidden && aut
 window.ENKO_NET = {fail, report, get auth(){ return auth; }, get locked(){ return locked; }, get sess(){ return sess; }, _tick:tick, _mock:mock};
 const skip = !CFG.requireKey || (CFG.testKey && typeof DEMO !== 'undefined' && DEMO && new URLSearchParams(location.search).get('key') !== 'ask');
 window.ENKO_NEEDS_KEY = !skip && !(auth && (auth.test ? !!CFG.testKey && auth.key === CFG.testKey : Date.now() - (auth.at || 0) < GRACE));
+const sameLink = LINK && auth && !auth.test && auth.key === LINK.key && (LINK.teacher ? auth.teacher : (!LINK.no || auth.no === LINK.no) && !auth.teacher);
+if(LINK && !skip && !sameLink) window.ENKO_NEEDS_KEY = true;
 if(skip){ auth = null; }
+else if(LINK && !sameLink){ auth = null; viaLinkStart(); }
 else if(window.ENKO_NEEDS_KEY){ auth = null; gate(''); }
 else started();
 })();

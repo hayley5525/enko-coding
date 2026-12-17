@@ -485,3 +485,5 @@ body.dev-pc .act-main:not(.nomap),body.dev-tablet .act-main:not(.nomap){grid-tem
 .tp-devs button.lock{background:#ffe3df;border-color:var(--red);opacity:1;animation:blink 1s infinite} .tp-devs button.lock small{color:#c22b20}
 .tp-foot{display:flex;gap:8px} .tp-foot button{flex:1;border:0;border-radius:12px;padding:12px 8px;font:inherit;font-weight:900;background:var(--green);color:#fff}
 .tp-foot button:disabled{opacity:.4} #tpEnd{flex:0 0 auto;background:#eef1f8;color:var(--ink)}
+
+.kg-box input[readonly]{background:#eef1f8;color:#556}

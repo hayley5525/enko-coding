@@ -2,7 +2,6 @@
   "name": "엔코의 코딩 어드벤처",
   "short_name": "엔코 코딩",
   "description": "다섯 개의 맵을 여행하는 첫 코딩 모험 — 나무로봇과 함께하는 블록 코딩 게임",
-  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
